@@ -3,7 +3,7 @@ import { calculateNextRunAt, formatRunTime } from "@/lib/scraper/schedule";
 import { RUN_SLOTS, nextFreeSlot, slotKey } from "@/components/automations/automation-wizard/wizardConfig";
 import { cloneName } from "@/components/automations/automation-wizard/useWizardForm";
 import { CreateAutomationSchema } from "@/models/automation.schema";
-import { SCHEDULER_CONSTANTS } from "@/lib/constants";
+import { APP_CONSTANTS, SCHEDULER_CONSTANTS } from "@/lib/constants";
 
 describe("20-minute run-time slots", () => {
   afterEach(() => vi.useRealTimers());
@@ -46,5 +46,12 @@ describe("20-minute run-time slots", () => {
   it("names a clone '<name> (copy)' within 100 characters", () => {
     expect(cloneName("India TPM")).toBe("India TPM (copy)");
     expect(cloneName("x".repeat(100))).toHaveLength(100);
+  });
+});
+
+describe("automations per user", () => {
+  it("allows one automation for every 20-minute run slot", () => {
+    expect(APP_CONSTANTS.MAX_AUTOMATIONS_PER_USER).toBe(RUN_SLOTS.length);
+    expect(RUN_SLOTS.length).toBe(72);
   });
 });

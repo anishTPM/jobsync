@@ -17,7 +17,9 @@ export const APP_CONSTANTS = {
   // Page size for the ATS board directory (browse + typeahead). Kept here so
   // the pager and searchAtsCompanies can never disagree.
   ATS_COMPANY_PAGE_SIZE: 50,
-  MAX_AUTOMATIONS_PER_USER: 10,
+  // Fork: was 10. One automation per 20-minute run slot, so 72 a day is the
+  // most the schedule can hold (24 h x 3 slots).
+  MAX_AUTOMATIONS_PER_USER: 72,
   MAX_JOB_TAGS: 10,
   // Due date given to a new job when none is supplied, on every creation path
   DEFAULT_JOB_DUE_DAYS: 3,
