@@ -13,9 +13,18 @@ interface AtsSearchStepProps {
   provider: JobBoard;
   value: AtsConfigValue;
   onChange: (next: AtsConfigValue) => void;
+  // Fork: for "Copy from…" on titles, keywords and locations.
+  automations?: { id: string; name: string; sourceConfig?: string | null }[];
+  excludeId?: string | null;
 }
 
-export function AtsSearchStep({ provider, value, onChange }: AtsSearchStepProps) {
+export function AtsSearchStep({
+  provider,
+  value,
+  onChange,
+  automations,
+  excludeId,
+}: AtsSearchStepProps) {
   const companies = value.companies ?? [];
 
   const addCompany = (company: LeverCompany) => {
@@ -54,7 +63,12 @@ export function AtsSearchStep({ provider, value, onChange }: AtsSearchStepProps)
         onAddMany={addManyCompanies}
         onRemove={removeCompany}
       />
-      <TargetingFields value={value} onChange={onChange} />
+      <TargetingFields
+        value={value}
+        onChange={onChange}
+        automations={automations}
+        excludeId={excludeId}
+      />
       <RunOptionsFields value={value} onChange={onChange} />
     </div>
   );

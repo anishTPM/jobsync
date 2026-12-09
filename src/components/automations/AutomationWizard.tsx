@@ -128,6 +128,8 @@ export function AutomationWizard({
               <div className={step === 1 ? "space-y-4" : "hidden"}>
                 <AtsSearchStep
                   provider={formValues.jobBoard}
+                  automations={automations}
+                  excludeId={editAutomation?.id}
                   value={atsConfig}
                   onChange={(next) =>
                     form.setValue(
