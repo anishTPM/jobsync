@@ -9,6 +9,7 @@ import {
   JobsViewMode,
 } from "@/models/job.model";
 import { hasJobFacets } from "@/lib/jobs/jobFacets";
+import type { JobColumnQuery } from "@/lib/jobs/columnFilters";
 import type { SortState } from "@/models/sort.model";
 import { APP_CONSTANTS } from "@/lib/constants";
 import {
@@ -28,6 +29,7 @@ export function useJobsList({
   sourceFilter,
   facets,
   sort,
+  columns,
 }: {
   companyFilter: string | null;
   appliedFilter: boolean;
@@ -36,6 +38,8 @@ export function useJobsList({
   sourceFilter: string | null;
   facets: JobFacets;
   sort: SortState<JobSortField> | null;
+  // Fork: per-column filter bar.
+  columns?: JobColumnQuery;
 }) {
   const { jobWrites } = useAgentChat();
   const [jobs, setJobs] = useState<JobResponse[]>([]);
@@ -84,6 +88,8 @@ export function useJobsList({
         locationFilter || undefined,
         sourceFilter || undefined,
         sortRef.current ?? undefined,
+        // Fork: only sent when the filter bar has something set.
+        ...(columns ? [columns] : []),
       ),
     [
       jobsPerPage,
@@ -93,6 +99,7 @@ export function useJobsList({
       titleFilter,
       locationFilter,
       sourceFilter,
+      columns,
     ],
   );
 
@@ -150,6 +157,7 @@ export function useJobsList({
     titleFilter,
     locationFilter,
     sourceFilter,
+    columns,
     jobWrites,
   ]);
   const [prevReloadKey, setPrevReloadKey] = useState(reloadKey);

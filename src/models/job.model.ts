@@ -179,6 +179,8 @@ export type JobFacets = {
 
 // Deep-link filters from the Library tables, kept separate from the popover.
 export type JobListScope = {
+  // Fork: the per-column filter bar above the jobs table.
+  columns?: import("@/lib/jobs/columnFilters").JobColumnQuery;
   companyValue?: string;
   appliedOnly?: boolean;
   titleValue?: string;

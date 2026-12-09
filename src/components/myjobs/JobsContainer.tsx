@@ -29,7 +29,9 @@ import { useJobFilters } from "./jobs-container/useJobFilters";
 import { useJobsList } from "./jobs-container/useJobsList";
 import { downloadJobsList } from "./jobs-container/downloadJobsCsv";
 import { JobsToolbar } from "./jobs-container/JobsToolbar";
-import { EMPTY_JOB_FACETS, hasJobFacets } from "@/lib/jobs/jobFacets";
+import { JobsColumnFilters } from "./jobs-container/JobsColumnFilters";
+import { hasColumnFilters } from "@/lib/jobs/columnFilters";
+import { hasJobFacets } from "@/lib/jobs/jobFacets";
 import { Button } from "../ui/button";
 import { BulkActionsBar } from "./BulkActionsBar";
 
@@ -81,6 +83,10 @@ function JobsContainer({
     clearSourceFilter,
     facets,
     applyFacets,
+    columnFilters,
+    columnQuery,
+    applyColumnFilters,
+    clearAllFilters,
   } = useJobFilters({ companies, titles, locations, sources });
 
   const { sort, toggleSort } = useSort(JOB_SORT_FIELDS);
@@ -106,6 +112,7 @@ function JobsContainer({
     sourceFilter,
     facets,
     sort,
+    columns: columnQuery,
   });
 
   const onToggleSelection = useCallback((id: string) => {
@@ -253,6 +260,7 @@ function JobsContainer({
             titleValue: titleFilter || undefined,
             locationValue: locationFilter || undefined,
             sourceValue: sourceFilter || undefined,
+            columns: columnQuery,
           }}
           onDownload={downloadJobsList}
           statuses={statuses}
@@ -264,6 +272,14 @@ function JobsContainer({
           editJob={editJob}
           resetEditJob={resetEditJob}
           addJobInitialOpen={queryParams.get("add-job") === "true"}
+        />
+        <JobsColumnFilters
+          value={columnFilters}
+          onChange={applyColumnFilters}
+          companies={companies}
+          locations={locations}
+          statuses={statuses}
+          sources={sources}
         />
         {hasSelection && (
           <BulkActionsBar
@@ -280,13 +296,13 @@ function JobsContainer({
           {!initialLoading &&
             listLoaded &&
             jobs.length === 0 &&
-            hasJobFacets(facets) && (
+            (hasJobFacets(facets) || hasColumnFilters(columnFilters)) && (
             <div className="flex flex-col items-center gap-2 py-10 text-sm text-muted-foreground">
               <p>No jobs match these filters.</p>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => applyFacets(EMPTY_JOB_FACETS)}
+                onClick={clearAllFilters}
               >
                 Clear all
               </Button>
