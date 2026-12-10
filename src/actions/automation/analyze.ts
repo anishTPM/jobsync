@@ -75,7 +75,7 @@ export async function analyzeDiscoveredJob(jobId: string): Promise<{
       return { success: false, message: "Failed to prepare match inputs" };
     }
 
-    const model = await getModel(ai.provider, ai.modelName, user.id);
+    const model = await getModel(ai.provider, ai.modelName, user.id, ai.fallback);
 
     const promptText = buildJobMatchPrompt(
       resumePre.data.normalizedText,

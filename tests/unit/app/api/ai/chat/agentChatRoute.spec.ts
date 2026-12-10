@@ -528,7 +528,7 @@ describe("POST /api/ai/chat", () => {
   it("uses the configured model exactly as configured", async () => {
     await POST(req({ messages: [pasteMessage("posting")] }));
     expect(resolveAiConfig).toHaveBeenCalledWith("user-1", "chat", { requireConfigured: true });
-    expect(getModel).toHaveBeenCalledWith("ollama", "qwen3.5:9b", "user-1");
+    expect(getModel).toHaveBeenCalledWith("ollama", "qwen3.5:9b", "user-1", undefined);
   });
 
   it("sends at most AGENT_CHAT_HISTORY_MESSAGES to the model", async () => {

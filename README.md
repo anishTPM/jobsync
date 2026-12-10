@@ -14,6 +14,7 @@
 | **Column filters on My Jobs** | A filter bar above the jobs table (and cards): **Applied** date range (From/To calendar, both days included, in your time zone; jobs with no applied date drop out), **Title** contains (text box), and searchable multi-selects for **Company**, **Location**, **Status**, **Match** (High 70%+, Medium 40–69%, Low under 40%, Not scored) and **Source**. Each works on its own; together they narrow the list. Filtering runs on the server over all your jobs, works with search, sort and the Filters popover, and is kept in the URL (`f_*` params) so it survives opening a job and going back. **Clear filters** resets the bar | `src/components/myjobs/jobs-container/JobsColumnFilters.tsx`, `MultiSelectFilter.tsx`, `src/lib/jobs/columnFilters.ts`, `src/lib/jobs/columnWhere.ts` |
 | **20-minute run times** | Daily run time is picked in 20-minute slots (00:00, 00:20, 00:40 …), so three automations can run each hour; still one automation per slot. Adds `Automation.scheduleMinute` (migration `20261209000000_automation_schedule_minute`, existing automations keep :00); the scheduler ticks at :00, :20 and :40 | `src/lib/scraper/schedule.ts`, `automation-wizard/StepSchedule.tsx`, `SCHEDULER_CONSTANTS.CRON_EXPRESSION` |
 | **72 automations per user** | The cap on automations per user is 72 instead of 10: one for every 20-minute run slot in the day, since two automations can't share a slot | `APP_CONSTANTS.MAX_AUTOMATIONS_PER_USER` in `src/lib/constants.ts` |
+| **AI Routing: primary + fallback model per feature** | **Settings → AI Routing** picks a model for each AI feature (AI Assistant chat · Job detail AI Match / cover letter / resume review · Analyze a discovered job · Automation runs) and a fallback model. If the primary fails before sending any text (HTTP error, rate limit after `AI_RPM_LIMIT` retries, timeout, network, or its API key is missing), the same request goes to the fallback. No primary = the default model from **AI Provider**. Saved per user in settings; keys stay on **API Keys** | `src/lib/ai/fallback.ts`, `routing.ts`, `aiConfig.ts`, `providers.ts`, `src/components/settings/AiRoutingSettings.tsx` |
 | **AI rate limit (requests per minute)** | Set `AI_RPM_LIMIT` (e.g. `8` for a free tier of 10 a minute) and every hosted model request waits its turn in one shared queue: automations, job analysis, chat, resume import. Chat and analysis go ahead of automation scoring, which keeps one slot of each minute free for them. A 429 is retried up to 3 times once the provider says the limit resets (`Retry-After`, reset headers or "resets at …" in the error), and the whole queue pauses until then. Unset = no gate. In memory, for one app container | `src/lib/ai/rateGate.ts`, `provider-registry.server.ts` (`fetch: rateLimitedFetch()`), `automation-run/match.ts` |
 | **Read a job (REST)** | `GET /api/v1/jobs/{id}` returns one of your jobs with its full description, with the same token, scope, errors and rate limit as the jobs API | `src/app/api/v1/jobs/[id]/route.ts`, [wiki/api.md → read a job](./wiki/api.md#how-do-i-read-a-job-and-its-description-through-the-api) |
 | **Tasks REST API** | `GET/POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}` and `PUT /api/v1/tasks/batch` (upsert up to 200 tasks by your own `externalKey`), with the same token, scopes, errors and rate limit as the jobs API. Adds a nullable `Task.externalKey` column (migration `20261203000000_task_external_key`) | `src/app/api/v1/tasks/`, [wiki/api.md → Tasks API](./wiki/api.md#what-does-this-forks-tasks-api-add) |
@@ -145,6 +146,22 @@ Some hosted models, especially free tiers, allow only a few requests a minute (f
 To remove the cap, delete the line (or set `AI_RPM_LIMIT=0`) and recreate the container.
 
 Notes: the queue lives in memory, which suits a single app container; several replicas would each get the full limit. If the provider also has a daily cap, this does not get around it; lower **Jobs analyzed per run** in the automation instead.
+
+### AI Routing: fallback models (fork)
+
+**Settings → AI Routing** has one row per AI feature, each with a **Primary** and a **Fallback** (provider + model; type a model name or pick one from the list):
+
+| Feature | What uses it |
+|---|---|
+| AI Assistant chat | The chat panel's replies |
+| Job detail: AI Match, cover letter, resume review | The **AI Match** and **Cover letter** buttons on a job, and resume review (they run inside the chat) |
+| Analyze a discovered job | Automations → a discovered job → **Analyze** |
+| Automation runs | Every job an automation scores |
+
+- Primary left on **Default model** uses the model from **AI Provider**. **No fallback** keeps today's behaviour.
+- The fallback is tried when the primary fails before any text arrives: an HTTP error, a 429 still failing after the `AI_RPM_LIMIT` gate's retries, a timeout or network error, or no API key saved for the primary's provider. A reply that breaks halfway is not restarted, and pressing Stop never triggers it.
+- Each provider still needs its key (or Ollama URL) under **API Keys**. **Use for all** copies one row to every feature.
+- No env variables or migration: the routes are saved in the user's settings JSON. Server logs show `AI primary failed; using fallback model` when a fallback is used.
 
 ### Updating
 

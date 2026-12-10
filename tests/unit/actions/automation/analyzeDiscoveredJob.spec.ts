@@ -96,7 +96,7 @@ describe("analyze discovered job model", () => {
   ])("uses %s's default model when none is picked", async (provider, model) => {
     settings({ provider });
     await analyzeDiscoveredJob("job-1");
-    expect(getModel).toHaveBeenCalledWith(provider, model, "user-1");
+    expect(getModel).toHaveBeenCalledWith(provider, model, "user-1", undefined);
     expect(startAiCall).toHaveBeenCalledWith(expect.objectContaining({ provider, model }));
     expect(genAiRequestAttrs).toHaveBeenCalledWith(expect.objectContaining({ provider, model }));
   });
@@ -104,7 +104,7 @@ describe("analyze discovered job model", () => {
   it("treats an empty model as unset", async () => {
     settings({ provider: "openai", model: "" });
     await analyzeDiscoveredJob("job-1");
-    expect(getModel).toHaveBeenCalledWith("openai", "gpt-4o-mini", "user-1");
+    expect(getModel).toHaveBeenCalledWith("openai", "gpt-4o-mini", "user-1", undefined);
   });
 
   it("refuses an OpenAI-compatible analysis with no model picked", async () => {
@@ -118,13 +118,13 @@ describe("analyze discovered job model", () => {
   it("keeps qwen3.5:9b for Ollama with no settings row", async () => {
     db.userSettings.findUnique.mockResolvedValue(null);
     await analyzeDiscoveredJob("job-1");
-    expect(getModel).toHaveBeenCalledWith("ollama", "qwen3.5:9b", "user-1");
+    expect(getModel).toHaveBeenCalledWith("ollama", "qwen3.5:9b", "user-1", undefined);
   });
 
   it("uses the picked model as-is", async () => {
     settings({ provider: "deepseek", model: "deepseek-reasoner" });
     const result = await analyzeDiscoveredJob("job-1");
-    expect(getModel).toHaveBeenCalledWith("deepseek", "deepseek-reasoner", "user-1");
+    expect(getModel).toHaveBeenCalledWith("deepseek", "deepseek-reasoner", "user-1", undefined);
     expect(result).toEqual({ success: true, matchScore: 80 });
   });
 });

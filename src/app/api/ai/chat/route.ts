@@ -94,8 +94,23 @@ export const POST = async (req: NextRequest) => {
   const errorContext = { provider, model: modelName };
 
   let model;
+  let toolAi;
   try {
-    model = await getModel(provider, modelName, userId);
+    model = await getModel(provider, modelName, userId, resolved.config.fallback);
+    // Fork: AI Match / cover letter / resume review can route to their own
+    // model; if that model can't be built, they use the chat model.
+    try {
+      const t = (await resolveAiConfig(userId, "chat_nested")).config;
+      if (t.provider !== provider || t.modelName !== modelName || t.fallback !== undefined) {
+        toolAi = {
+          provider: t.provider,
+          modelName: t.modelName,
+          model: await getModel(t.provider, t.modelName, userId, t.fallback),
+        };
+      }
+    } catch (error) {
+      log.warn("Job tools model unavailable; using the chat model", { userId, error: String(error) });
+    }
   } catch (error) {
     return NextResponse.json({ error: mapAgentError(error, errorContext) }, { status: 503 });
   }
@@ -111,7 +126,7 @@ export const POST = async (req: NextRequest) => {
   return createUIMessageStreamResponse({
     stream: runChatTurn({
       userId, messages, modelMessages, historyDropped, pageContext, pastedText,
-      ai: { ...resolved.config, model }, requestSignal: req.signal,
+      ai: { ...resolved.config, model }, toolAi, requestSignal: req.signal,
     }),
   });
 };

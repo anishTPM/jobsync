@@ -28,6 +28,8 @@ export function runChatTurn(input: {
   pageContext?: PageContext;
   pastedText?: string;
   ai: AiConfig & { model: LanguageModel };
+  /** Fork: model for the nested job tools (AI Match, cover letter, resume review). */
+  toolAi?: { provider: string; modelName: string; model: LanguageModel };
   requestSignal: AbortSignal;
 }): ReadableStream<UIMessageChunk> {
   const { userId, messages, modelMessages, historyDropped, pageContext, pastedText, requestSignal } = input;
@@ -100,9 +102,9 @@ export function runChatTurn(input: {
           userId,
           pastedText,
           pageContext,
-          model,
-          provider,
-          modelName,
+          model: input.toolAi?.model ?? model,
+          provider: input.toolAi?.provider ?? provider,
+          modelName: input.toolAi?.modelName ?? modelName,
           writer: progress.writer,
           nestedGuard,
         });

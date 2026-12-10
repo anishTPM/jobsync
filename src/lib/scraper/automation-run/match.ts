@@ -43,7 +43,7 @@ Description:
 ${removeHtmlTags(job.description)}
 `.trim();
 
-    const model = await getModel(ai.provider, ai.modelName, userId);
+    const model = await getModel(ai.provider, ai.modelName, userId, ai.fallback);
 
     const promptText = buildAutomationJobMatchPrompt(resumeText, jobText);
 

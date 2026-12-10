@@ -1,10 +1,10 @@
 "use client";
 
-import { Bot, Database, Key, Palette, Plug } from "lucide-react";
+import { Bot, Database, Key, Palette, Plug, Route } from "lucide-react";
 import { Button } from "../ui/button";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "ai-provider" | "api-keys" | "appearance" | "mcp-access" | "data";
+export type SettingsSection = "ai-provider" | "ai-routing" | "api-keys" | "appearance" | "mcp-access" | "data";
 
 const SETTINGS_SECTIONS: {
   id: SettingsSection;
@@ -12,6 +12,7 @@ const SETTINGS_SECTIONS: {
   icon: typeof Bot;
 }[] = [
   { id: "ai-provider", label: "AI Provider", icon: Bot },
+  { id: "ai-routing", label: "AI Routing", icon: Route },
   { id: "api-keys", label: "API Keys", icon: Key },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "mcp-access", label: "Access Tokens", icon: Plug },
