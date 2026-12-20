@@ -116,6 +116,14 @@ describe("searchPeople", () => {
     expect(searchPeopleForJob).not.toHaveBeenCalled();
   });
 
+  it("drops the location when the user unticks it", async () => {
+    vi.mocked(searchPeopleForJob).mockResolvedValue({ success: true, people: [], rankedBy: "keywords", callsUsed: 0, fromCache: 0, skipped: [] });
+    await searchPeople("j1", query, { useLocation: false });
+    expect(vi.mocked(searchPeopleForJob).mock.calls[0][0].job.location).toBeNull();
+    await searchPeople("j1", query);
+    expect(vi.mocked(searchPeopleForJob).mock.calls[1][0].job.location).toBe("Pune");
+  });
+
   it("returns results with fresh quota", async () => {
     vi.mocked(searchPeopleForJob).mockResolvedValue({ success: true, people: [], rankedBy: "keywords", callsUsed: 1, fromCache: 0, skipped: [] });
     const res = await searchPeople("j1", query);
@@ -130,10 +138,28 @@ describe("findPersonEmail", () => {
     expect(runFreeEndpoint).not.toHaveBeenCalled();
   });
 
-  it("sends the normalized profile URL and returns the email", async () => {
+  it("sends only the normalized profile URL and returns the email", async () => {
     vi.mocked(runFreeEndpoint).mockResolvedValue({ ok: true, output: { email: "p@fiserv.com", verified: true }, costUsd: 0 });
     expect(await findPersonEmail(person)).toEqual({ success: true, email: "p@fiserv.com", verified: true });
-    expect(vi.mocked(runFreeEndpoint).mock.calls[0][2]).toMatchObject({ linkedinUrl: "https://www.linkedin.com/in/priya" });
+    expect(vi.mocked(runFreeEndpoint).mock.calls[0][2]).toEqual({ url: "https://www.linkedin.com/in/priya" });
+  });
+
+  it("needs a LinkedIn link and spends nothing without one", async () => {
+    expect(await findPersonEmail({ ...person, linkedinUrl: null })).toMatchObject({ success: false, kind: "bad_request" });
+    expect(s.reserveCall).not.toHaveBeenCalled();
+  });
+
+  it("keeps the call when no email was found (Monid still counts it)", async () => {
+    vi.mocked(runFreeEndpoint).mockResolvedValue({ ok: true, output: null, costUsd: 0 });
+    expect(await findPersonEmail(person)).toEqual({ success: true, email: null, verified: null });
+    expect(s.releaseCall).not.toHaveBeenCalled();
+  });
+
+  it("gives a rate-limited lookup back without ending the day", async () => {
+    vi.mocked(runFreeEndpoint).mockResolvedValue({ ok: false, kind: "rate_limited", message: "slow down" });
+    await findPersonEmail(person);
+    expect(s.releaseCall).toHaveBeenCalledWith("u1", "email");
+    expect(s.markExhausted).not.toHaveBeenCalled();
   });
 
   it("gives a failed lookup back and switches off on a charge", async () => {

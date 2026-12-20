@@ -41,9 +41,10 @@ const roleSchema = z.enum(PERSON_ROLES);
 
 export const PLAN_SYSTEM_PROMPT = `You plan LinkedIn people searches for a job seeker who wants to reach the right people about one job.
 Read the job and decide who to look for at the hiring company: the recruiter or talent acquisition partner, the likely hiring manager, and if useful a team lead or senior peer on the same team.
-Use the job description to pick the likely team, function and seniority. Keep each title short (2-5 words), the way people write it on LinkedIn.
+Use the job description to pick the likely team, function and seniority. Keep each title short (2-4 words), the way people write it on LinkedIn.
+The search returns nobody unless every keyword appears in the profile, so leave keywords empty unless one or two words clearly narrow to the right team (for example "payments"). Never put the company, location or AND/OR in keywords.
 Reply with JSON only, no prose:
-{"queries":[{"role":"recruiter|hiring_manager|team_lead|peer","title":"...","keywords":"optional extra words","why":"one short sentence"}]}
+{"queries":[{"role":"recruiter|hiring_manager|team_lead|peer","title":"...","keywords":"optional, at most two words","why":"one short sentence"}]}
 Give at most ${MAX_QUERIES_PER_SEARCH} queries, most useful first. Do not include the company or location; they are added for you.`;
 
 export function buildPlanPrompt(job: JobContext): string {
@@ -69,11 +70,14 @@ const planSchema = z.object({
     .min(1),
 });
 
+// Used when the model is unavailable. Keywords stay empty: every keyword must
+// appear in a profile, so a guessed one mostly hides the right people.
 export function defaultQueries(jobTitle: string): SearchQuery[] {
+  const peerTitle = jobTitle.split(/[,(|/–-]/)[0].trim().slice(0, 80) || jobTitle.slice(0, 80);
   return [
-    { role: "recruiter", title: "Recruiter", keywords: "talent acquisition", why: "Recruiters screen applicants for this company." },
-    { role: "hiring_manager", title: "Manager", keywords: jobTitle, why: "A manager over this role is the likely hiring manager." },
-    { role: "peer", title: jobTitle, why: "People in the same role can refer you and describe the team." },
+    { role: "recruiter", title: "Recruiter", why: "Recruiters screen applicants for this company." },
+    { role: "hiring_manager", title: "Director", why: "A director over this area is often the hiring manager." },
+    { role: "peer", title: peerTitle, why: "People in the same role can refer you and describe the team." },
   ];
 }
 

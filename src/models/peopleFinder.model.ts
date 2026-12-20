@@ -74,6 +74,7 @@ export type PeopleFinderErrorKind =
   | "no_key"
   | "auth"
   | "quota"
+  | "rate_limited"
   | "billing_guard"
   | "disabled"
   | "unavailable"

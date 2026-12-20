@@ -160,8 +160,14 @@ export function FoundPersonCard({ jobId, person, emailLookupsLeft, onAdded, onQu
             variant="outline"
             className="h-7 gap-1"
             onClick={onFindEmail}
-            disabled={lookingUp || emailLookupsLeft <= 0}
-            title={emailLookupsLeft <= 0 ? "Free email lookups are used up for today" : "Uses 1 free email lookup"}
+            disabled={lookingUp || emailLookupsLeft <= 0 || !person.linkedinUrl}
+            title={
+              !person.linkedinUrl
+                ? "The free email lookup needs a LinkedIn profile link"
+                : emailLookupsLeft <= 0
+                  ? "Free email lookups are used up for today"
+                  : "Uses 1 free email lookup; can take up to a minute"
+            }
           >
             {lookingUp ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
             Find work email

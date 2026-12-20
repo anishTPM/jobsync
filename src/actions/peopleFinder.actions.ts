@@ -162,15 +162,20 @@ export async function planPeopleSearch(
   }
 }
 
+const searchOptionsSchema = z.object({ useLocation: z.boolean().default(true) }).default({ useLocation: true });
+
 export async function searchPeople(
   jobId: string,
   queries: unknown,
+  options?: unknown,
 ): Promise<SearchResult | Failure> {
   try {
     const user = await requireUser();
     const parsedQueries = z.array(querySchema).min(1).max(MAX_QUERIES_PER_SEARCH).parse(queries);
-    const job = await loadJob(user.id, idSchema.parse(jobId));
-    if (!job) throw new Error("Job not found");
+    const { useLocation } = searchOptionsSchema.parse(options);
+    const loaded = await loadJob(user.id, idSchema.parse(jobId));
+    if (!loaded) throw new Error("Job not found");
+    const job = useLocation ? loaded : { ...loaded, location: null };
 
     const ready = await readyKey(user.id);
     if (!("key" in ready)) return ready;
@@ -195,17 +200,17 @@ export async function findPersonEmail(
   try {
     const user = await requireUser();
     const p = personSchema.parse(person);
+    const linkedinUrl = normalizeLinkedinUrl(p.linkedinUrl);
+    if (!linkedinUrl) {
+      return { success: false, kind: "bad_request", message: "The free email lookup needs the person's LinkedIn profile link." };
+    }
     const ready = await readyKey(user.id);
     if (!("key" in ready)) return ready;
 
     if (!(await reserveCall(user.id, "email"))) {
       return { success: false, kind: "quota", message: "Today's free email lookups are used up. They reset at 00:00 UTC." };
     }
-    const run = await runFreeEndpoint(
-      ready.key,
-      "email",
-      buildEmailBody({ name: p.name, company: p.company, linkedinUrl: normalizeLinkedinUrl(p.linkedinUrl) }),
-    );
+    const run = await runFreeEndpoint(ready.key, "email", buildEmailBody(linkedinUrl));
     if (!run.ok) {
       if (run.kind === "billing_guard") await setDisabledReason(user.id, run.message);
       else if (run.kind === "quota") await markExhausted(user.id, "email");

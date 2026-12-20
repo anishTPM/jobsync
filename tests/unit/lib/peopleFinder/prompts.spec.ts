@@ -65,7 +65,8 @@ describe("parsePlan", () => {
     const plan = parsePlan("I cannot help with that", job);
     expect(plan.source).toBe("default");
     expect(plan.queries.map((q) => q.role)).toEqual(["recruiter", "hiring_manager", "peer"]);
-    expect(plan.queries[2].title).toBe(job.jobTitle);
+    expect(plan.queries[2].title).toBe("Senior Product Manager");
+    expect(plan.queries.every((q) => !q.keywords)).toBe(true);
   });
 });
 

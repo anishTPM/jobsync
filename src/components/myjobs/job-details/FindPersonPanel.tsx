@@ -24,6 +24,7 @@ import {
   type SearchPlan,
   type SearchQuery,
 } from "@/models/peopleFinder.model";
+import { usableLocation } from "@/lib/peopleFinder/endpoints";
 import { FoundPersonCard } from "./FoundPersonCard";
 
 type Props = {
@@ -43,6 +44,7 @@ export function FindPersonPanel({ jobId, onClose, onContactsChanged }: Props) {
   const [plan, setPlan] = useState<SearchPlan | null>(null);
   const [planNote, setPlanNote] = useState<string | null>(null);
   const [queries, setQueries] = useState<EditableQuery[]>([]);
+  const [useLocation, setUseLocation] = useState(true);
   const [planning, setPlanning] = useState(false);
   const [searching, setSearching] = useState(false);
   const [people, setPeople] = useState<RankedPerson[] | null>(null);
@@ -86,6 +88,7 @@ export function FindPersonPanel({ jobId, onClose, onContactsChanged }: Props) {
     const res = await searchPeople(
       jobId,
       chosen.map(({ include: _include, ...q }) => q),
+      { useLocation },
     );
     setSearching(false);
     await refreshStatus();
@@ -170,10 +173,15 @@ export function FindPersonPanel({ jobId, onClose, onContactsChanged }: Props) {
       {plan && (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            At {plan.company}
-            {plan.location ? `, ${plan.location}` : ""} ·{" "}
-            {plan.source === "ai" ? "planned by your AI model" : "standard plan"}. Edit or untick before searching.
+            At {plan.company} · {plan.source === "ai" ? "planned by your AI model" : "standard plan"}. Edit or untick
+            before searching. Every keyword must appear in a profile, so keep keywords to one or two words.
           </p>
+          {usableLocation(plan.location) && (
+            <label className="flex items-center gap-2 text-xs">
+              <Checkbox checked={useLocation} onChange={(e) => setUseLocation(e.target.checked)} />
+              Only people based in {usableLocation(plan.location)}
+            </label>
+          )}
           {planNote && <p className="text-xs text-amber-700 dark:text-amber-400">{planNote}</p>}
           <ul className="space-y-2">
             {queries.map((q, i) => (

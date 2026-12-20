@@ -93,9 +93,11 @@ describe("FindPersonPanel", () => {
     await user.click(screen.getByRole("button", { name: /Search \(uses up to 1 free search\)/ }));
 
     await waitFor(() =>
-      expect(searchPeople).toHaveBeenCalledWith("j1", [
-        { role: "recruiter", title: "Talent Acquisition", why: "screens applicants" },
-      ]),
+      expect(searchPeople).toHaveBeenCalledWith(
+        "j1",
+        [{ role: "recruiter", title: "Talent Acquisition", why: "screens applicants" }],
+        { useLocation: true },
+      ),
     );
     expect(await screen.findByText("Priya Sharma")).toBeInTheDocument();
     expect(screen.getByText(/ranked by your AI model/)).toBeInTheDocument();

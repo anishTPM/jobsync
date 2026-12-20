@@ -11,9 +11,10 @@ import "server-only";
 import { MONID_API_BASE, MONID_ENDPOINTS, isAllowedEndpoint } from "./endpoints";
 import type { MonidEndpointId, PeopleFinderErrorKind } from "@/models/peopleFinder.model";
 
-const RUN_TIMEOUT_MS = 30_000;
-const POLL_INTERVAL_MS = 1_500;
-const POLL_ATTEMPTS = 12;
+const POLL_INTERVAL_MS = 2_000;
+// A Retry-After up to this many seconds is a short rate limit (the email
+// lookup allows 3 a minute), not the end of the day's free calls.
+const SHORT_RETRY_SECONDS = 15 * 60;
 
 export type MonidRunResult =
   | { ok: true; output: unknown; costUsd: number }
@@ -56,12 +57,21 @@ function messageOf(body: RunBody | null): string {
 
 const QUOTA_MESSAGE = "Monid's free daily limit for this lookup is used up. It resets at 00:00 UTC.";
 
-export function classifyHttpError(status: number, body: RunBody | null): { kind: PeopleFinderErrorKind; message: string } {
+export function classifyHttpError(
+  status: number,
+  body: RunBody | null,
+  retryAfterSeconds: number | null = null,
+): { kind: PeopleFinderErrorKind; message: string } {
   const code = errorCodeOf(body);
   if (status === 401 || status === 403) {
     return { kind: "auth", message: "Monid rejected the API key. Check it in Settings → API Keys." };
   }
-  if (code === "FREE_LOOKUPS_USED" || code === "RATE_LIMITED" || status === 429) {
+  if (code === "FREE_LOOKUPS_USED") return { kind: "quota", message: QUOTA_MESSAGE };
+  if (code === "RATE_LIMITED" || status === 429) {
+    if (retryAfterSeconds !== null && retryAfterSeconds <= SHORT_RETRY_SECONDS) {
+      const wait = retryAfterSeconds < 90 ? "a minute" : `${Math.ceil(retryAfterSeconds / 60)} minutes`;
+      return { kind: "rate_limited", message: `Monid asks to slow down. Try again in ${wait}.` };
+    }
     return { kind: "quota", message: QUOTA_MESSAGE };
   }
   if (code === "MAX_COST_EXCEEDED") {
@@ -74,6 +84,24 @@ export function classifyHttpError(status: number, body: RunBody | null): { kind:
     return { kind: "bad_request", message: `Monid refused the request${messageOf(body) ? `: ${messageOf(body)}` : "."}` };
   }
   return { kind: "unavailable", message: `Monid is not answering right now (HTTP ${status}). Try again later.` };
+}
+
+function retryAfterOf(res: Response): number | null {
+  const value = res.headers.get("retry-after");
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds);
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, Math.round((at - Date.now()) / 1000));
+}
+
+// The free endpoints answer 404 for "nobody matched" / "no email found", and
+// Monid mirrors that status. That is an empty answer, not a failure, and it
+// still counts towards the day's free calls.
+function isNoMatch(httpStatus: number, run: RunBody | null): boolean {
+  const provider = run?.providerResponse as { httpStatus?: number } | undefined;
+  if (provider?.httpStatus === 404) return true;
+  return httpStatus === 404 && typeof run?.runId === "string";
 }
 
 async function readJson(res: Response): Promise<RunBody | null> {
@@ -101,6 +129,7 @@ function finishRun(run: RunBody): MonidRunResult {
     return { ok: false, kind: "unavailable", message: `Monid did not finish the lookup (status ${status || "unknown"}).` };
   }
   const provider = run.providerResponse as { httpStatus?: number } | undefined;
+  if (provider?.httpStatus === 404) return { ok: true, output: null, costUsd };
   if (provider?.httpStatus === 429) return { ok: false, kind: "quota", message: QUOTA_MESSAGE };
   if (provider?.httpStatus && provider.httpStatus >= 400) {
     return { ok: false, kind: "unavailable", message: `The data provider behind Monid failed (HTTP ${provider.httpStatus}).` };
@@ -110,15 +139,17 @@ function finishRun(run: RunBody): MonidRunResult {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function pollRun(apiKey: string, runId: string, fetchImpl: Fetch): Promise<MonidRunResult> {
-  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt++) {
+async function pollRun(apiKey: string, runId: string, timeoutMs: number, fetchImpl: Fetch): Promise<MonidRunResult> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
     await sleep(POLL_INTERVAL_MS);
     const res = await fetchImpl(`${MONID_API_BASE}/v1/runs/${encodeURIComponent(runId)}`, {
       headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+      signal: AbortSignal.timeout(30_000),
     });
     const body = await readJson(res);
-    if (!res.ok) return { ok: false, ...classifyHttpError(res.status, body) };
+    if (isNoMatch(res.status, body)) return finishRun({ ...body, status: "COMPLETED", providerResponse: { httpStatus: 404 } });
+    if (!res.ok) return { ok: false, ...classifyHttpError(res.status, body, retryAfterOf(res)) };
     const status = typeof body?.status === "string" ? body.status : "";
     if (["READY", "RUNNING", "STOPPING"].includes(status)) continue;
     return finishRun(body ?? {});
@@ -147,11 +178,12 @@ export async function runFreeEndpoint(
         input: { body },
         tag: "jobsync-find-a-person",
       }),
-      signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+      signal: AbortSignal.timeout(spec.timeoutMs),
     });
     const run = await readJson(res);
-    if (res.status === 202 && typeof run?.runId === "string") return pollRun(apiKey, run.runId, fetchImpl);
-    if (!res.ok) return { ok: false, ...classifyHttpError(res.status, run) };
+    if (res.status === 202 && typeof run?.runId === "string") return pollRun(apiKey, run.runId, spec.timeoutMs, fetchImpl);
+    if (isNoMatch(res.status, run)) return finishRun({ ...run, status: "COMPLETED", providerResponse: { httpStatus: 404 } });
+    if (!res.ok) return { ok: false, ...classifyHttpError(res.status, run, retryAfterOf(res)) };
     return finishRun(run ?? {});
   } catch (error) {
     const name = (error as { name?: string } | null)?.name;

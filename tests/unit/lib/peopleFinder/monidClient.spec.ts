@@ -29,7 +29,8 @@ describe("runFreeEndpoint request", () => {
     expect(init.headers.Authorization).toBe("Bearer monid_live_x");
     const sent = JSON.parse(init.body);
     expect(sent.maxCost).toBe(0);
-    expect(sent.endpoint).toBe("free/linkedin/search");
+    expect(sent.provider).toBe("sft");
+    expect(sent.endpoint).toBe("/free/linkedin/search");
     expect(sent.input).toEqual({ body: { title: "Recruiter", company: "Fiserv" } });
   });
 
@@ -72,6 +73,38 @@ describe("runFreeEndpoint failures", () => {
 
   it("treats FREE_LOOKUPS_USED as quota on a non-auth status", () => {
     expect(classifyHttpError(400, { errorCode: "FREE_LOOKUPS_USED" }).kind).toBe("quota");
+  });
+
+  it("treats a 429 with a short Retry-After as a rate limit, not the end of the day", () => {
+    expect(classifyHttpError(429, {}, 40)).toEqual({ kind: "rate_limited", message: "Monid asks to slow down. Try again in a minute." });
+    expect(classifyHttpError(429, {}, 600).message).toContain("10 minutes");
+    expect(classifyHttpError(429, {}, 20_000).kind).toBe("quota");
+    expect(classifyHttpError(429, { errorCode: "FREE_LOOKUPS_USED" }, 30).kind).toBe("quota");
+  });
+
+  it("reads Retry-After from the response", async () => {
+    const res = new Response("{}", { status: 429, headers: { "Retry-After": "20" } });
+    expect(await runFreeEndpoint("k", "email", { url: "u" }, vi.fn().mockResolvedValue(res))).toMatchObject({
+      ok: false,
+      kind: "rate_limited",
+    });
+  });
+
+  it("treats a 404 run (nobody matched) as an empty success", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      json(404, { runId: "r1", status: "FAILED", providerResponse: { httpStatus: 404 }, cost: { value: 0 } }),
+    );
+    expect(await runFreeEndpoint("k", "search", {}, fetchImpl)).toEqual({ ok: true, output: null, costUsd: 0 });
+  });
+
+  it("still trips the billing guard on a 404 run that reports a cost", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(json(404, { runId: "r1", providerResponse: { httpStatus: 404 }, cost: { value: 0.02 } }));
+    expect(await runFreeEndpoint("k", "email", {}, fetchImpl)).toMatchObject({ ok: false, kind: "billing_guard" });
+  });
+
+  it("treats a 404 without a run (unknown endpoint) as a bad request", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(json(404, { code: "NOT_FOUND", message: "no such endpoint" }));
+    expect(await runFreeEndpoint("k", "search", {}, fetchImpl)).toMatchObject({ ok: false, kind: "bad_request" });
   });
 
   it("treats a BLOCKED run as quota, not success", async () => {
