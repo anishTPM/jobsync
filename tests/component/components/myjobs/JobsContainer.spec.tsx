@@ -910,6 +910,23 @@ describe("JobsContainer Search Functionality", () => {
       });
     });
 
+    it("passes the column filter bar's URL filters to getJobsList (fork)", async () => {
+      (useSearchParams as any).mockReturnValue(
+        new URLSearchParams("f_company=acme&f_company=beta&f_match=high&f_title=tpm"),
+      );
+      (getJobsList as any).mockResolvedValue({ success: true, data: mockJobs, total: 2 });
+
+      renderComponent();
+
+      await waitFor(() => {
+        expect(getJobsList).toHaveBeenCalledWith(
+          1, 25, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+          expect.objectContaining({ companies: ["acme", "beta"], match: ["high"], title: "tpm" }),
+        );
+      });
+      expect(screen.getByLabelText("Filter by company")).toHaveTextContent("+1");
+    });
+
     it("should show source badge when source param is present", async () => {
       const sourceSearchParams = new URLSearchParams("source=indeed&applied=true");
       (useSearchParams as any).mockReturnValue(sourceSearchParams);

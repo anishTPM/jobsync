@@ -17,7 +17,9 @@ export const APP_CONSTANTS = {
   // Page size for the ATS board directory (browse + typeahead). Kept here so
   // the pager and searchAtsCompanies can never disagree.
   ATS_COMPANY_PAGE_SIZE: 50,
-  MAX_AUTOMATIONS_PER_USER: 10,
+  // Fork: was 10. One automation per 20-minute run slot, so 72 a day is the
+  // most the schedule can hold (24 h x 3 slots).
+  MAX_AUTOMATIONS_PER_USER: 72,
   MAX_JOB_TAGS: 10,
   // Due date given to a new job when none is supplied, on every creation path
   DEFAULT_JOB_DUE_DAYS: 3,
@@ -113,6 +115,12 @@ export const APP_CONSTANTS = {
   // Concurrent AI job-match calls per automation run (hosted providers only;
   // Ollama runs sequentially since it serializes on the GPU).
   AUTOMATION_MATCH_CONCURRENCY: 3,
+
+  // Fork: requests-per-minute gate for hosted models (src/lib/ai/rateGate.ts).
+  // The limit itself comes from the AI_RPM_LIMIT env var; unset means off.
+  AI_RATE_LIMIT_WINDOW_MS: 60_000,
+  AI_RATE_LIMIT_MAX_RETRIES: 3, // 429 retries after the provider's reset time
+  AI_RATE_LIMIT_MAX_WAIT_MS: 120_000, // longest single wait for a reset
 
   // Delay between sequential bulk-analyze calls from the automation detail
   // Discovered Jobs list. One at a time keeps load predictable for hosted
@@ -281,7 +289,7 @@ export const APP_CONSTANTS = {
 
 export const SCHEDULER_CONSTANTS = {
   ENABLED: true,
-  CRON_EXPRESSION: "0 * * * *", // Every hour at minute 0
+  CRON_EXPRESSION: "0,20,40 * * * *", // Every 20 minutes: automations run in 20-minute slots (fork)
   PRUNE_CRON_EXPRESSION: "0 3 * * *", // Daily at 03:00; reads filter anyway
   STALE_RUN_TIMEOUT_MS: 15 * 60 * 1000, // 15 min; reaper cutoff for stuck runs
 } as const;

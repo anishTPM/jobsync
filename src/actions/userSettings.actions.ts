@@ -6,8 +6,13 @@ import {
   UserSettingsData,
   defaultUserSettings,
   AiSettings,
+  AiModelRef,
+  AiOperation,
+  AiRoute,
   DisplaySettings,
 } from "@/models/userSettings.model";
+import { AI_PROVIDERS } from "@/lib/ai/provider-registry";
+import { AI_OPERATIONS } from "@/lib/ai/routing";
 
 export const getUserSettings = async (): Promise<any | undefined> => {
   try {
@@ -115,6 +120,27 @@ export const updateAiSettings = async (
   aiSettings: AiSettings
 ): Promise<any | undefined> => {
   return updateUserSettings({ ai: aiSettings });
+};
+
+// Fork: per-operation primary/fallback models. Unknown providers, empty or
+// over-long model names are dropped rather than saved.
+function cleanRef(ref: unknown): AiModelRef | undefined {
+  const r = ref as Partial<AiModelRef> | undefined;
+  if (!r || typeof r.model !== "string" || !r.model.trim() || r.model.length > 200) return undefined;
+  if (!(AI_PROVIDERS as readonly string[]).includes(r.provider as string)) return undefined;
+  return { provider: r.provider as AiModelRef["provider"], model: r.model.trim() };
+}
+
+export const updateAiRoutes = async (
+  routes: Partial<Record<AiOperation, AiRoute>>,
+): Promise<any | undefined> => {
+  const clean: Partial<Record<AiOperation, AiRoute>> = {};
+  for (const { id } of AI_OPERATIONS) {
+    const primary = cleanRef(routes?.[id]?.primary);
+    const fallback = cleanRef(routes?.[id]?.fallback);
+    if (primary || fallback) clean[id] = { ...(primary && { primary }), ...(fallback && { fallback }) };
+  }
+  return updateUserSettings({ ai: { routes: clean } as AiSettings });
 };
 
 export const updateDisplaySettings = async (

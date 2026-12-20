@@ -1,5 +1,6 @@
 import type { JobMatchScores } from "@/models/ai.schemas";
 import { runTrackedGeneration } from "@/lib/ai/trackedGeneration";
+import { runInBackgroundLane } from "@/lib/ai/rateGate";
 import {
   getModel,
   parseJobMatch,
@@ -42,11 +43,12 @@ Description:
 ${removeHtmlTags(job.description)}
 `.trim();
 
-    const model = await getModel(ai.provider, ai.modelName, userId);
+    const model = await getModel(ai.provider, ai.modelName, userId, ai.fallback);
 
     const promptText = buildAutomationJobMatchPrompt(resumeText, jobText);
 
-    const result = await runTrackedGeneration({
+    // Background lane: chat and analysis jump ahead at the rate gate.
+    const result = await runInBackgroundLane(() => runTrackedGeneration({
       userId,
       feature: "automations",
       spanName: "scraper.match",
@@ -64,7 +66,7 @@ ${removeHtmlTags(job.description)}
         "jobsync.job_board": sourceBoard,
         "jobsync.user_id": userId,
       },
-    });
+    }));
 
     const { scores, body } = parseJobMatch(result.text);
     if (!scores) {

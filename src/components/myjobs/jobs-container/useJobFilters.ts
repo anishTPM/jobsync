@@ -1,7 +1,14 @@
 "use client";
 import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { parseJobFacets, writeJobFacets } from "@/lib/jobs/jobFacets";
+import { EMPTY_JOB_FACETS, parseJobFacets, writeJobFacets } from "@/lib/jobs/jobFacets";
+import {
+  parseColumnFilters,
+  toColumnQuery,
+  writeColumnFilters,
+  EMPTY_COLUMN_FILTERS,
+  type JobColumnFilters,
+} from "@/lib/jobs/columnFilters";
 import {
   Company,
   JobFacets,
@@ -64,6 +71,28 @@ export function useJobFilters({
     [queryString],
   );
 
+  // Fork: per-column filter bar, also URL-synced (f_* keys).
+  const columnFilters = useMemo(
+    () => parseColumnFilters(new URLSearchParams(queryString)),
+    [queryString],
+  );
+  const columnQuery = useMemo(() => toColumnQuery(columnFilters), [columnFilters]);
+  const applyColumnFilters = (next: JobColumnFilters) => {
+    const qs = writeColumnFilters(new URLSearchParams(queryString), next).toString();
+    if (qs === queryString) return;
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  // Clears the popover facets and the filter bar in one URL write.
+  const clearAllFilters = () => {
+    const params = writeColumnFilters(
+      writeJobFacets(new URLSearchParams(queryString), EMPTY_JOB_FACETS),
+      EMPTY_COLUMN_FILTERS,
+    );
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  };
+
   const applyFacets = (next: JobFacets) => {
     const qs = writeJobFacets(new URLSearchParams(queryString), next).toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
@@ -120,5 +149,9 @@ export function useJobFilters({
     clearSourceFilter,
     facets,
     applyFacets,
+    columnFilters,
+    columnQuery,
+    applyColumnFilters,
+    clearAllFilters,
   };
 }

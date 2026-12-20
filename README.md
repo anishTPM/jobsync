@@ -9,6 +9,14 @@
 | **Bulk Analyze** | On an automation's detail page, AI-match every discovered job that hasn't been analysed yet, one at a time | `src/actions/automation/bulkAnalyze.ts`, discovered-jobs list |
 | **MCP `set_job_status` tool** | Change the status of any job you own from an MCP client (stock `update_job` only touches jobs created over MCP) | `src/lib/mcp/tools/setJobStatus.ts` |
 | **`appliedDate` in MCP `list_jobs`** | Each listed job also returns its applied date | `src/lib/mcp/tools/listJobs.ts` |
+| **Clone automation** | **Clone** on an automation (list menu and detail page) opens the wizard filled with all its settings: board, companies, titles, keywords, locations, resume, threshold. The name gets " (copy)" and the run time moves to the next free slot; run history and discovered jobs aren't copied. Saving creates a new automation | `src/components/automations/automation-wizard/useWizardForm.ts` (`cloneFrom`), `AutomationList.tsx`, `AutomationDetailHeader.tsx` |
+| **Copy from another automation** | In the automation wizard's step 2 (create, edit and clone), **Target job titles**, **Keywords / skills** and **Locations** each have a **Copy from…** menu listing your other automations that have values for that field, with a preview. Picking one adds its values; ones already there are skipped (case-insensitive), and nothing is removed. Works across job boards; the automation being edited isn't listed | `src/components/automations/ats-search-step/CopyFromMenu.tsx`, `copyFrom.ts`, `TargetingFields.tsx` |
+| **Column filters on My Jobs** | A filter bar above the jobs table (and cards): **Applied** date range (From/To calendar, both days included, in your time zone; jobs with no applied date drop out), **Title** contains (text box), and searchable multi-selects for **Company**, **Location**, **Status**, **Match** (High 70%+, Medium 40–69%, Low under 40%, Not scored) and **Source**. Each works on its own; together they narrow the list. Filtering runs on the server over all your jobs, works with search, sort and the Filters popover, and is kept in the URL (`f_*` params) so it survives opening a job and going back. **Clear filters** resets the bar | `src/components/myjobs/jobs-container/JobsColumnFilters.tsx`, `MultiSelectFilter.tsx`, `src/lib/jobs/columnFilters.ts`, `src/lib/jobs/columnWhere.ts` |
+| **20-minute run times** | Daily run time is picked in 20-minute slots (00:00, 00:20, 00:40 …), so three automations can run each hour; still one automation per slot. Adds `Automation.scheduleMinute` (migration `20261209000000_automation_schedule_minute`, existing automations keep :00); the scheduler ticks at :00, :20 and :40 | `src/lib/scraper/schedule.ts`, `automation-wizard/StepSchedule.tsx`, `SCHEDULER_CONSTANTS.CRON_EXPRESSION` |
+| **72 automations per user** | The cap on automations per user is 72 instead of 10: one for every 20-minute run slot in the day, since two automations can't share a slot | `APP_CONSTANTS.MAX_AUTOMATIONS_PER_USER` in `src/lib/constants.ts` |
+| **AI Routing: primary + fallback model per feature** | **Settings → AI Routing** picks a model for each AI feature (AI Assistant chat · Job detail AI Match / cover letter / resume review · Analyze a discovered job · Automation runs) and a fallback model. If the primary fails before sending any text (HTTP error, rate limit after `AI_RPM_LIMIT` retries, timeout, network, or its API key is missing), the same request goes to the fallback. No primary = the default model from **AI Provider**. Saved per user in settings; keys stay on **API Keys** | `src/lib/ai/fallback.ts`, `routing.ts`, `aiConfig.ts`, `providers.ts`, `src/components/settings/AiRoutingSettings.tsx` |
+| **AI rate limit (requests per minute)** | Set `AI_RPM_LIMIT` (e.g. `8` for a free tier of 10 a minute) and every hosted model request waits its turn in one shared queue: automations, job analysis, chat, resume import. Chat and analysis go ahead of automation scoring, which keeps one slot of each minute free for them. A 429 is retried up to 3 times once the provider says the limit resets (`Retry-After`, reset headers or "resets at …" in the error), and the whole queue pauses until then. Unset = no gate. In memory, for one app container | `src/lib/ai/rateGate.ts`, `provider-registry.server.ts` (`fetch: rateLimitedFetch()`), `automation-run/match.ts` |
+| **Read a job (REST)** | `GET /api/v1/jobs/{id}` returns one of your jobs with its full description, with the same token, scope, errors and rate limit as the jobs API | `src/app/api/v1/jobs/[id]/route.ts`, [wiki/api.md → read a job](./wiki/api.md#how-do-i-read-a-job-and-its-description-through-the-api) |
 | **Tasks REST API** | `GET/POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}` and `PUT /api/v1/tasks/batch` (upsert up to 200 tasks by your own `externalKey`), with the same token, scopes, errors and rate limit as the jobs API. Adds a nullable `Task.externalKey` column (migration `20261203000000_task_external_key`) | `src/app/api/v1/tasks/`, [wiki/api.md → Tasks API](./wiki/api.md#what-does-this-forks-tasks-api-add) |
 
 Upgrading: merge the next upstream release tag into a branch, resolve the files above, run the tests, then update `main`. Branch `legacy-v1.1.19` keeps the pre-1.2 fork.
@@ -69,6 +77,7 @@ Track every application, get AI resume reviews and job matches, and discover new
 - **AI Usage:** See tokens, response times and failures for every AI call, by provider, model and feature. [Details](https://github.com/Gsync/jobsync/wiki/Getting-Started)
 - **AI Agent Integration (MCP):** Add jobs and questions from Claude Desktop and other agents. [Details](#mcp-server-ai-agent-integration)
 - **REST API:** Add jobs from your own scripts with an access token. [Details](https://github.com/Gsync/jobsync/wiki/Api)
+- **Browser Extension:** Save the job posting you are viewing to your JobSync in one click. [Install](https://chromewebstore.google.com/detail/jobsync/ljdcjfppmgcgibojminkifofeeolhpmp) · [Details](#browser-extension)
 
 ## Quick Start
 
@@ -98,6 +107,61 @@ Environment variables are set in a `.env` file beside `docker-compose.yml` (copy
 | `NEXTAUTH_URL` | The address you open JobSync at. Defaults to `http://localhost:3737`; on a homelab server, use the server's IP or hostname. |
 | `MCP_ENABLED` | Set to `false` to turn off the [MCP server](#mcp-server-ai-agent-integration). Enabled by default. |
 | `DATABASE_URL` | Leave unset to use the bundled Postgres. To use your own, set it to your server's address and also set `BUNDLED_DB=0`; without it an unused bundled database container still starts. The bundled image includes the `pgvector` extension, which an upcoming release uses for knowledge base and resume embeddings; your own server will need it then too. `sslmode=require` verifies the server's certificate; for a self-signed one, use `?uselibpqcompat=true&sslmode=require`. See [Upgrading to Postgres](https://github.com/Gsync/jobsync/wiki/Upgrading-To-Postgres). |
+| `AI_RPM_LIMIT` | Fork. Requests-per-minute cap for hosted models (free tiers such as "10 requests a minute"). Set it a little below the provider's limit, e.g. `8`. Unset or `0` = no cap. See [Rate-limited AI models](#rate-limited-ai-models-fork). |
+
+### Rate-limited AI models (fork)
+
+Some hosted models, especially free tiers, allow only a few requests a minute (for example `class_rate_limit: … 10 requests per minute`). Without a cap, an automation run scores up to 10 jobs back to back, and the run fails with `AI_APICallError` once the minute's allowance is used. `AI_RPM_LIMIT` keeps the same model and makes JobSync pace itself:
+
+- Every hosted model request (automation scoring, job analysis, chat, resume import) waits its turn in one shared queue, at most `AI_RPM_LIMIT` per 60 seconds.
+- Chat and job analysis go ahead of automation scoring, which always leaves one request of each minute free for them.
+- If the provider still answers 429 (for example because another app uses the same account), the request waits until the reset the provider gives (`Retry-After`, `x-ratelimit-reset-requests`, or "resets at …" in the error; otherwise a full minute) and retries, up to 3 times. The whole queue pauses during that wait.
+- Local models (Ollama) are not affected.
+
+**Setup**
+
+1. Find your provider's per-minute limit (it is usually in the rate-limit error itself).
+2. In the `.env` beside `docker-compose.yml`, add a value a little below it:
+
+   ```sh
+   AI_RPM_LIMIT=8
+   ```
+
+3. Recreate the app container so it reads the new value:
+
+   ```sh
+   docker compose up -d
+   ```
+
+   If you build from source (as this fork's deploys do), rebuild instead: `docker compose up -d --build`.
+
+4. Check it took effect:
+
+   ```sh
+   docker exec <app-container> printenv AI_RPM_LIMIT
+   ```
+
+5. Run an automation (**Run now**). Its jobs are now scored one at a time; with a limit of 8, ten jobs take about 75 seconds. If the provider's limit is hit anyway, the server log shows `[AI] Provider rate limit hit; waiting for reset` instead of a failed run.
+
+To remove the cap, delete the line (or set `AI_RPM_LIMIT=0`) and recreate the container.
+
+Notes: the queue lives in memory, which suits a single app container; several replicas would each get the full limit. If the provider also has a daily cap, this does not get around it; lower **Jobs analyzed per run** in the automation instead.
+
+### AI Routing: fallback models (fork)
+
+**Settings → AI Routing** has one row per AI feature, each with a **Primary** and a **Fallback** (provider + model; type a model name or pick one from the list):
+
+| Feature | What uses it |
+|---|---|
+| AI Assistant chat | The chat panel's replies |
+| Job detail: AI Match, cover letter, resume review | The **AI Match** and **Cover letter** buttons on a job, and resume review (they run inside the chat) |
+| Analyze a discovered job | Automations → a discovered job → **Analyze** |
+| Automation runs | Every job an automation scores |
+
+- Primary left on **Default model** uses the model from **AI Provider**. **No fallback** keeps today's behaviour.
+- The fallback is tried when the primary fails before any text arrives: an HTTP error, a 429 still failing after the `AI_RPM_LIMIT` gate's retries, a timeout or network error, or no API key saved for the primary's provider. A reply that breaks halfway is not restarted, and pressing Stop never triggers it.
+- Each provider still needs its key (or Ollama URL) under **API Keys**. **Use for all** copies one row to every feature.
+- No env variables or migration: the routes are saved in the user's settings JSON. Server logs show `AI primary failed; using fallback model` when a fallback is used.
 
 ### Updating
 
@@ -231,9 +295,17 @@ Clients that support `streamable-http` natively can connect directly without `mc
 > **Self-hosting on a home network?** If your JobSync URL is a plain `http://` LAN address (not `localhost` or HTTPS), add `--allow-http` to the `mcp-remote` args — it refuses non-HTTPS URLs by default. The Settings page adds this flag automatically when it detects a non-localhost HTTP URL.
 
 
+### Browser Extension
+
+Save the job posting you are viewing to your own JobSync in one click. The extension fills a side panel from the page (title, company, location, salary and description); check it and click **Save**. It talks only to your JobSync address and reads a page only when you click its icon.
+
+![JobSync browser extension](./screenshots/chrome-ext-screenshot-1280x800.png?raw=true "JobSync browser extension")
+
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/jobsync/ljdcjfppmgcgibojminkifofeeolhpmp), then connect it with an access token from **Settings → Access Tokens**. Setup and troubleshooting: [Browser Extension wiki page](https://github.com/Gsync/jobsync/wiki/Browser-Extension).
+
 ## Help
 
-Usage guides for every feature — from getting started and tracking jobs to interviews, automations, backups, MCP access and upgrading to Postgres — live in the [GitHub Wiki](https://github.com/Gsync/jobsync/wiki).
+Usage guides for every feature — from getting started and tracking jobs to interviews, automations, backups, MCP access, the browser extension and upgrading to Postgres — live in the [GitHub Wiki](https://github.com/Gsync/jobsync/wiki).
 
 ## Contributing
 
@@ -319,6 +391,7 @@ Connect LM Studio, oMLX, llama.cpp, vLLM or any other server that speaks the Ope
 
 - Save the server's base URL under **Settings > API Keys > OpenAI-compatible** (from Docker, use `http://host.docker.internal:<port>`)
 - If the server requires a key, set `OPENAI_COMPATIBLE_API_KEY` alongside its matching base URL
+- If it is a hosted service with a requests-per-minute limit, set `AI_RPM_LIMIT` ([Rate-limited AI models](#rate-limited-ai-models-fork))
 - Select **OpenAI-compatible** as the provider and choose a model; load it with at least 16k context for chat
 - Details: [Getting Started](https://github.com/Gsync/jobsync/wiki/Getting-Started)
 

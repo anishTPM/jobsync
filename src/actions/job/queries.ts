@@ -9,6 +9,8 @@ import {
   JobSortField,
 } from "@/models/job.model";
 import { normalizeJobFacets } from "@/lib/jobs/jobFacets";
+import type { JobColumnQuery } from "@/lib/jobs/columnFilters";
+import { buildColumnConditions } from "@/lib/jobs/columnWhere";
 import type { SortState } from "@/models/sort.model";
 import { findManySorted, planListSort, SortFieldSpec } from "@/lib/listSort";
 import { APP_CONSTANTS } from "@/lib/constants";
@@ -130,6 +132,7 @@ const buildJobsWhereClause = (userId: string, filters: JobsListFilters) => {
   if (facets.workplaces.length) {
     and.push({ workplaceType: { in: facets.workplaces } });
   }
+  and.push(...buildColumnConditions(filters.columns));
 
   const whereClause: any = { userId, AND: and };
 
@@ -236,6 +239,7 @@ export const getJobsList = async (
   locationValue?: string,
   sourceValue?: string,
   sort?: SortState,
+  columns?: JobColumnQuery,
 ): Promise<any | undefined> => {
   try {
     const user = await requireUser();
@@ -249,6 +253,7 @@ export const getJobsList = async (
       titleValue,
       locationValue,
       sourceValue,
+      columns,
     });
 
     const { data, total } = await findManySorted(

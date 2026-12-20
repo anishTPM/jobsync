@@ -347,6 +347,13 @@ describe("jobActions", () => {
         (prisma.job.count as any).mockResolvedValue(0);
       });
 
+      it("adds the column filter bar's conditions (fork)", async () => {
+        await getJobsList(1, 10, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+          title: "", companies: ["acme"], locations: [], statuses: [], match: [], sources: [],
+        });
+        expect(whereOf().AND).toContainEqual({ Company: { value: { in: ["acme"] } } });
+      });
+
       it("hides dismissed discovered jobs by default", async () => {
         await getJobsList(1, 10);
         expect(whereOf().AND).toEqual([

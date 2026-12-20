@@ -33,6 +33,32 @@ describe("resolveAiConfig", () => {
       config: { provider: "ollama", modelName: "custom:latest", ...(numCtx !== undefined && { numCtx }) },
     });
   });
+
+  // Fork: per-operation routing (Settings → AI Routing)
+  it("applies an operation's primary and fallback, and leaves other surfaces on the default", async () => {
+    findUnique.mockResolvedValue({ settings: JSON.stringify({ ai: {
+      provider: "ollama", model: "qwen3.5:9b",
+      routes: {
+        analyze: { primary: { provider: "gemini", model: "gemini-2.0-flash" }, fallback: { provider: "openai", model: "gpt-4o-mini" } },
+        job_tools: { fallback: { provider: "deepseek", model: "deepseek-chat" } },
+      },
+    } }) });
+    expect((await resolveAiConfig("u1", "analyze")).config).toStrictEqual({
+      provider: "gemini", modelName: "gemini-2.0-flash", fallback: { provider: "openai", modelName: "gpt-4o-mini" },
+    });
+    expect((await resolveAiConfig("u1", "chat_nested")).config).toMatchObject({
+      provider: "ollama", modelName: "qwen3.5:9b", fallback: { provider: "deepseek", modelName: "deepseek-chat" },
+    });
+    expect((await resolveAiConfig("u1", "automation_match")).config).toStrictEqual({ provider: "ollama", modelName: "qwen3.5:9b" });
+  });
+
+  it("drops a fallback that is the same model as the primary", async () => {
+    findUnique.mockResolvedValue({ settings: JSON.stringify({ ai: {
+      provider: "openai", model: "gpt-4o-mini",
+      routes: { chat: { fallback: { provider: "openai", model: "gpt-4o-mini" } } },
+    } }) });
+    expect((await resolveAiConfig("u1", "chat")).config.fallback).toBeUndefined();
+  });
 });
 
 it("leaves the model unset for an OpenAI-compatible server", () => {

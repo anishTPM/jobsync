@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { format } from "date-fns";
-import { PlusCircle, Trash, Users } from "lucide-react";
+import { PlusCircle, Trash, UserSearch, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeleteAlertDialog } from "@/components/DeleteAlertDialog";
@@ -20,6 +20,7 @@ import type {
 import type { Company, JobLocation } from "@/models/job.model";
 import { JobTabEmptyState } from "./JobTabEmptyState";
 import { AddJobContactForm } from "./AddJobContactForm";
+import { FindPersonPanel } from "./FindPersonPanel";
 
 type JobContactsTabProps = {
   jobId: string;
@@ -37,6 +38,7 @@ export function JobContactsTab({
   locations = [],
 }: JobContactsTabProps) {
   const [showForm, setShowForm] = useState(false);
+  const [showFinder, setShowFinder] = useState(false);
   const [contacts, setContacts] = useState<ContactRef[]>([]);
   const [roles, setRoles] = useState<ContactRole[]>([]);
   const [removeTarget, setRemoveTarget] = useState<JobContactLink | null>(null);
@@ -73,18 +75,39 @@ export function JobContactsTab({
 
   return (
     <div className="space-y-4">
-      {links.length > 0 && !showForm && (
-        <div className="flex justify-end">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1"
-            onClick={openForm}
-          >
-            <PlusCircle className="h-3.5 w-3.5" />
-            Add Contact
-          </Button>
+      {!showForm && (
+        <div className="flex justify-end gap-2">
+          {!showFinder && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1"
+              onClick={() => setShowFinder(true)}
+            >
+              <UserSearch className="h-3.5 w-3.5" />
+              Find a person
+            </Button>
+          )}
+          {links.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1"
+              onClick={openForm}
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              Add Contact
+            </Button>
+          )}
         </div>
+      )}
+
+      {showFinder && (
+        <FindPersonPanel
+          jobId={jobId}
+          onClose={() => setShowFinder(false)}
+          onContactsChanged={reload}
+        />
       )}
 
       {showForm && (

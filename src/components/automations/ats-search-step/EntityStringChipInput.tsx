@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { X, Loader2, ChevronsUpDown, CirclePlus } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export function EntityStringChipInput({
   onChange,
   loadOptions,
   createOption,
+  labelAction,
 }: {
   label: string;
   description: string;
@@ -41,6 +42,8 @@ export function EntityStringChipInput({
   onChange: (next: string[]) => void;
   loadOptions: () => Promise<EntityOption[]>;
   createOption: (label: string) => Promise<EntityOption | null>;
+  // Fork: optional control beside the label (the "Copy from…" menu).
+  labelAction?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -98,7 +101,14 @@ export function EntityStringChipInput({
 
   return (
     <div className="space-y-2">
-      <Label>{label}</Label>
+      {labelAction ? (
+        <div className="flex items-center justify-between gap-2">
+          <Label>{label}</Label>
+          {labelAction}
+        </div>
+      ) : (
+        <Label>{label}</Label>
+      )}
       <Popover open={open} onOpenChange={handleOpen} modal>
         <PopoverTrigger asChild>
           <Button

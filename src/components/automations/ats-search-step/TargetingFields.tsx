@@ -9,13 +9,41 @@ import { getAllJobLocations } from "@/actions/jobLocation.actions";
 import { createLocation } from "@/actions/job.actions";
 import { EntityStringChipInput } from "./EntityStringChipInput";
 import type { AtsConfigValue } from "./types";
+import { CopyFromMenu } from "./CopyFromMenu";
+import { copySources, mergeValues, type CopyField, type CopySource } from "./copyFrom";
+import { toastInfo, toastSuccess } from "@/lib/toast";
 
 interface TargetingFieldsProps {
   value: AtsConfigValue;
   onChange: (next: AtsConfigValue) => void;
+  // Fork: the user's automations, for "Copy from…"; the one being edited is
+  // left out of the menu.
+  automations?: { id: string; name: string; sourceConfig?: string | null }[];
+  excludeId?: string | null;
 }
 
-export function TargetingFields({ value, onChange }: TargetingFieldsProps) {
+export function TargetingFields({
+  value,
+  onChange,
+  automations = [],
+  excludeId,
+}: TargetingFieldsProps) {
+  const copyMenu = (field: CopyField, singular: string, plural: string) => (
+    <CopyFromMenu
+      sources={copySources(automations, field, excludeId)}
+      plural={plural}
+      onPick={(source: CopySource) => {
+        const { next, added } = mergeValues(value[field] ?? [], source.values);
+        if (added === 0) {
+          toastInfo(`All ${plural} from “${source.name}” are already here`);
+          return;
+        }
+        onChange({ ...value, [field]: next });
+        toastSuccess(`Added ${added} ${added === 1 ? singular : plural} from “${source.name}”`);
+      }}
+    />
+  );
+
   // Without target titles or keywords there is no signal to rank jobs against,
   // so the relevance floor drops everything and nothing is saved.
   const noSignal =
@@ -29,6 +57,7 @@ export function TargetingFields({ value, onChange }: TargetingFieldsProps) {
         placeholder="e.g., Frontend Engineer"
         noun="job title"
         description="Optional. Listings whose title matches rank higher."
+        labelAction={copyMenu("targetTitles", "job title", "job titles")}
         values={value.targetTitles ?? []}
         onChange={(next) => onChange({ ...value, targetTitles: next })}
         loadOptions={async () => {
@@ -46,6 +75,7 @@ export function TargetingFields({ value, onChange }: TargetingFieldsProps) {
         placeholder="e.g., React"
         noun="keyword"
         description="Optional. Matched against title and description."
+        labelAction={copyMenu("keywords", "keyword", "keywords")}
         values={value.keywords ?? []}
         onChange={(next) => onChange({ ...value, keywords: next })}
         loadOptions={async () => {
@@ -74,6 +104,7 @@ export function TargetingFields({ value, onChange }: TargetingFieldsProps) {
         placeholder="e.g., Calgary, Seattle"
         noun="location"
         description="Optional. Used only to filter results when the toggle below is on (not part of ranking)."
+        labelAction={copyMenu("locations", "location", "locations")}
         values={value.locations ?? []}
         onChange={(next) => onChange({ ...value, locations: next })}
         loadOptions={async () => {
