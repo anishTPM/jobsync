@@ -17,6 +17,8 @@ const NOT_BACKED_UP = [
   "ChatConversation", // wiped on import, never exported
   "Notification",     // deliberately not in the data backup
   "AiCall",           // deliberately not in the data backup
+  "PeopleFinderUsage", // fork: today's free Monid call counters, instance-local
+  "PeopleFinderCache", // fork: a week-long Monid result cache, rebuilt on demand
 ];
 
 describe("backup ordering", () => {

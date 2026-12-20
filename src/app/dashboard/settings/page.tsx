@@ -7,6 +7,7 @@ import ApiKeySettings from "@/components/settings/ApiKeySettings";
 import DataSettings from "@/components/settings/DataSettings";
 import DisplaySettings from "@/components/settings/DisplaySettings";
 import McpAccessSettings from "@/components/settings/McpAccessSettings";
+import MonidKeySettings from "@/components/settings/MonidKeySettings";
 import SettingsSidebar, { type SettingsSection } from "@/components/settings/SettingsSidebar";
 
 function Settings() {
@@ -25,7 +26,12 @@ function Settings() {
         <div className="flex-1 min-w-0">
           {activeSection === "ai-provider" && <AiSettings />}
           {activeSection === "ai-routing" && <AiRoutingSettings />}
-          {activeSection === "api-keys" && <ApiKeySettings />}
+          {activeSection === "api-keys" && (
+            <>
+              <ApiKeySettings />
+              <MonidKeySettings />
+            </>
+          )}
           {activeSection === "appearance" && <DisplaySettings />}
           {activeSection === "mcp-access" && <McpAccessSettings />}
           {activeSection === "data" && <DataSettings />}

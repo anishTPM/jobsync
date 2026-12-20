@@ -40,6 +40,8 @@ model User {
   Notification   Notification[]
   aiCalls        AiCall[]
   ChatConversation ChatConversation?
+  peopleFinderUsage PeopleFinderUsage[]
+  peopleFinderCache PeopleFinderCache[]
   defaultResumeId String?
   defaultResume   Resume?          @relation("UserDefaultResume", fields: [defaultResumeId], references: [id], onDelete: SetNull)
 }
@@ -59,6 +61,32 @@ model ApiKey {
 
   @@unique([userId, provider])
   @@index([userId])
+}
+
+// Fork addition (Find a person): calls made today to each free Monid endpoint,
+// so the job page can show what is left and stop before the free daily cap.
+model PeopleFinderUsage {
+  id       String @id @default(uuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint String // "search" | "email"
+  day      String // UTC date, YYYY-MM-DD; Monid resets at 00:00 UTC
+  count    Int    @default(0)
+
+  @@unique([userId, endpoint, day])
+}
+
+// Fork addition (Find a person): normalized Monid results, so repeating a
+// search within a week spends no free calls.
+model PeopleFinderCache {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cacheKey  String
+  payload   String // JSON
+  createdAt DateTime @default(now())
+
+  @@unique([userId, cacheKey])
 }
 
 model UserSettings {
