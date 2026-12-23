@@ -1,6 +1,6 @@
 # JobSync (anishTPM fork)
 
-> **This is a personal fork of [Gsync/jobsync](https://github.com/Gsync/jobsync), currently on upstream v1.2.2.**
+> **This is a personal fork of [Gsync/jobsync](https://github.com/Gsync/jobsync), version 1.3.0-anish.1, based on upstream v1.2.2.**
 > Everything below this box is the upstream README. The changes that exist only in this fork:
 
 | Change | What it adds | Where |
@@ -18,6 +18,11 @@
 | **AI rate limit (requests per minute)** | Set `AI_RPM_LIMIT` (e.g. `8` for a free tier of 10 a minute) and every hosted model request waits its turn in one shared queue: automations, job analysis, chat, resume import. Chat and analysis go ahead of automation scoring, which keeps one slot of each minute free for them. A 429 is retried up to 3 times once the provider says the limit resets (`Retry-After`, reset headers or "resets at …" in the error), and the whole queue pauses until then. Unset = no gate. In memory, for one app container | `src/lib/ai/rateGate.ts`, `provider-registry.server.ts` (`fetch: rateLimitedFetch()`), `automation-run/match.ts` |
 | **Read a job (REST)** | `GET /api/v1/jobs/{id}` returns one of your jobs with its full description, with the same token, scope, errors and rate limit as the jobs API | `src/app/api/v1/jobs/[id]/route.ts`, [wiki/api.md → read a job](./wiki/api.md#how-do-i-read-a-job-and-its-description-through-the-api) |
 | **Tasks REST API** | `GET/POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}` and `PUT /api/v1/tasks/batch` (upsert up to 200 tasks by your own `externalKey`), with the same token, scopes, errors and rate limit as the jobs API. Adds a nullable `Task.externalKey` column (migration `20261203000000_task_external_key`) | `src/app/api/v1/tasks/`, [wiki/api.md → Tasks API](./wiki/api.md#what-does-this-forks-tasks-api-add) |
+| **Job Stats page** | Avatar menu → **Job Stats** (`/dashboard/job-stats`): for the last 7 or 30 days, jobs scanned, below threshold, saved and applied, each compared with the period before where possible; saved and applied per day; the scan-to-applied funnel; saved by source; top companies; interviews, offers and rejections; your review queue; and a table per automation. Reads existing run history and jobs, so no migration. Shows this build's version at the bottom | `src/actions/jobStats.actions.ts`, `src/lib/jobStats/summarize.ts`, `src/components/job-stats/` |
+
+**Fork versions.** Numbered `<next upstream minor>-anish.<n>`, kept in `package.json`, and shown in Support, on Job Stats and in `GET /api/v1/ping`. After merging, tag the commit `v<version>`.
+
+- **1.3.0-anish.1** (2026-12-23): Job Stats page. The update notice also shows for upstream's full 1.3.0, which a plain number compare would hide.
 
 Upgrading: merge the next upstream release tag into a branch, resolve the files above, run the tests, then update `main`. Branch `legacy-v1.1.19` keeps the pre-1.2 fork.
 

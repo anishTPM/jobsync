@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Bell,
   BarChart3,
+  TrendingUp,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -122,6 +123,12 @@ export function ProfileDropdown({
             <Link href="/dashboard/ai-usage" className="cursor-pointer">
               <BarChart3 className="w-5 mr-2" />
               AI Usage
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/dashboard/job-stats" className="cursor-pointer">
+              <TrendingUp className="w-5 mr-2" />
+              Job Stats
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem
