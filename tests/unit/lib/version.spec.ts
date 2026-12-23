@@ -29,6 +29,12 @@ describe("isNewerVersion", () => {
     expect(isNewerVersion("1.1", "1.1.17")).toBe(false);
   });
 
+  it("offers the full release to a pre-release of the same version", () => {
+    expect(isNewerVersion("v1.3.0", "1.3.0-anish.1")).toBe(true);
+    expect(isNewerVersion("v1.2.2", "1.3.0-anish.1")).toBe(false);
+    expect(isNewerVersion("1.3.0", "1.3.0+build-1")).toBe(false);
+  });
+
   it("ignores pre-release and build suffixes", () => {
     expect(isNewerVersion("1.2.0-beta.1", "1.1.17")).toBe(true);
     expect(isNewerVersion("1.1.17-beta.1", "1.1.17")).toBe(false);
